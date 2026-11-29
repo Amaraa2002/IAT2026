@@ -487,11 +487,7 @@ const discordRelay = document.querySelector('meta[name="iat-discord-relay"]').co
 const discordEnabled = /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(discordRelay)
   && !discordRelay.includes('YOUR-WORKER');
 byId('sendToDiscord').disabled = !discordEnabled;
-byId('discordConsent').hidden = false;
-if (!discordEnabled) {
-  byId('discordConsent').querySelector('label').textContent =
-    'Discord холболтын хаяг тохируулаагүй байна. Хариултаа CSV файлаар татаж болно.';
-}
+byId('discordConsent').hidden = !discordEnabled;
 const screens = ['consentFrame', 'setup', 'self-esteem', 'intro', 'stage', 'achievement', 'results'];
 const selfCategory = 'Би';
 const others = 'Бусад';
