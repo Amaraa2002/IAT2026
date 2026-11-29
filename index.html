@@ -102,13 +102,7 @@
     <div class="consent-text"><p>Сайн байна уу? Энэхүү судалгаа нь 3 үе шатаас бүрдэх ба өсвөр үеийнхний амжилтын сэдэл ба өөрийн үнэлэмжийг судлах зорилготой юм. Таны мэдээллийг зөвхөн судалгааны зорилгоор ашиглах бөгөөд ёс зүйн хүрээнд нууцлалыг чандлан хадгална. Дараах талбарыг бөглөснөөр судалгаанд өөрийн хүсэлтээр оролцож буйгаа илэрхийлнэ. Судалгаанд оролцож байгаад баярлалаа.</p></div>
     <div class="consent-agreement">
       <input type="checkbox" id="consentCheckbox">
-      <label for="consentCheckbox">Би дээрх мэдээллийг уншиж, судалгаанд оролцохыг зөвшөөрч байна.</label>
-    </div>
-    <div id="discordConsent" hidden>
-      <div class="consent-agreement">
-        <input type="checkbox" id="sendToDiscord">
-        <label for="sendToDiscord">Асуулгын хариулт, IAT-ийн хугацаа, оноог судлаачийн хувийн сувагт илгээхийг зөвшөөрч байна. Нас, хүйс, сургуулийн нэр зэрэг ерөнхий мэдээллийг зөвхөн төхөөрөмждөө татах CSV-д хадгалж болно.</label>
-      </div>
+      <label for="consentCheckbox">Судалгаанд оролцож, хариултаа судлаачийн Discord сувагт илгээхийг зөвшөөрч байна.</label>
     </div>
     <div style="text-align:center">
       <button class="btn-consent" id="btnConsentNext" disabled>Үргэлжлүүлэх</button>
@@ -484,8 +478,6 @@ const study = {
 const byId = (id) => document.getElementById(id);
 const discordWebhook = document.querySelector('meta[name="iat-discord-webhook"]').content;
 const discordEnabled = /^https:\/\/discord\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(discordWebhook);
-byId('sendToDiscord').disabled = !discordEnabled;
-byId('discordConsent').hidden = !discordEnabled;
 const screens = ['consentFrame', 'setup', 'self-esteem', 'intro', 'stage', 'achievement', 'results'];
 const selfCategory = 'Би';
 const others = 'Бусад';
@@ -740,7 +732,7 @@ function finish() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   showScreen('results');
-  if (discordEnabled && byId('sendToDiscord').checked) {
+  if (discordEnabled && byId('consentCheckbox').checked) {
     sendResults(makeCsv(result, finishedAt, false), finishedAt);
   }
 }
