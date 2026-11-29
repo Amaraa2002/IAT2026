@@ -391,10 +391,10 @@
     </div>
   </div>
   <div class="results-actions">
-    <button class="btn btn-success" id="download">Файлыг татаж авах (CSV)</button>
+    <button class="btn btn-success" id="download">Excel файл татах (.xlsx)</button>
     <button class="btn btn-warning" id="togglePreview" aria-controls="resultsPreview" aria-expanded="false">Хариултыг харах</button>
   </div>
-  <div class="small-note" id="exportStatus" role="status">CSV файлыг энэ төхөөрөмжид хадгалж болно.</div>
+  <div class="small-note" id="exportStatus" role="status">Excel файлыг энэ төхөөрөмжид хадгалж болно.</div>
   <pre class="results-preview hidden" id="resultsPreview"></pre>
 </div>
 <script>
@@ -681,7 +681,7 @@ function csvCell(value = '') {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-function makeCsv(result, finishedAt, includeParticipant = true) {
+function resultRows(result, finishedAt, includeParticipant = true) {
   const fields = [
     'type', 'item', 'value', 'question', 'response', 'part', 'trial', 'word', 'category',
     'expected_key', 'pressed_key', 'correct', 'first_response_ms', 'corrected_response_ms',
@@ -702,7 +702,105 @@ function makeCsv(result, finishedAt, includeParticipant = true) {
     ...records.map((record) => ({ type: 'iat_trial', ...record })),
     ...scores.map(([item, value]) => ({ type: 'score', item, value })),
   ];
-  return '\uFEFF' + [fields.join(','), ...rows.map((row) => fields.map((field) => csvCell(row[field])).join(','))].join('\r\n');
+  return [fields, ...rows.map((row) => fields.map((field) => row[field]))];
+}
+
+const workbookMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function workbookBlob(rows) {
+  const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const documentRelationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const packageRelationships = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const xml = (value) => String(value)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const sheetRows = rows.map((row, index) => {
+    const rowNumber = index + 1;
+    const cells = row.map((value, column) => {
+      if (value == null || value === '') return '';
+      const cell = String.fromCharCode(65 + column) + rowNumber;
+      if (Number.isFinite(value)) return '<c r="' + cell + '"><v>' + value + '</v></c>';
+      return '<c r="' + cell + '" t="inlineStr"><is><t xml:space="preserve">' + xml(value) + '</t></is></c>';
+    }).join('');
+    return '<row r="' + rowNumber + '">' + cells + '</row>';
+  }).join('');
+  const files = {
+    '[Content_Types].xml': [
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+      '<Default Extension="xml" ContentType="application/xml"/>',
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>',
+      '</Types>',
+    ].join(''),
+    '_rels/.rels': '<Relationships xmlns="' + packageRelationships + '"><Relationship Id="rId1" Type="'
+      + documentRelationships + '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<workbook xmlns="' + spreadsheet + '" xmlns:r="' + documentRelationships
+      + '"><sheets><sheet name="Үр дүн" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships xmlns="' + packageRelationships
+      + '"><Relationship Id="rId1" Type="' + documentRelationships
+      + '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': '<worksheet xmlns="' + spreadsheet
+      + '"><dimension ref="A1:' + String.fromCharCode(64 + rows[0].length) + rows.length
+      + '"/><sheetData>' + sheetRows + '</sheetData></worksheet>',
+  };
+  return new Blob(zipWorkbook(files), { type: workbookMime });
+}
+
+function zipWorkbook(files) {
+  const encoder = new TextEncoder();
+  const entries = [];
+  const directory = [];
+  let offset = 0;
+  let directorySize = 0;
+
+  // An XLSX is a ZIP. Store each XML part without compression so the page needs no external library.
+  for (const [path, xml] of Object.entries(files)) {
+    const name = encoder.encode(path);
+    const data = encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + xml);
+    let crc = 0xffffffff;
+    for (const byte of data) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    crc = (crc ^ 0xffffffff) >>> 0;
+
+    const header = new DataView(new ArrayBuffer(30));
+    header.setUint32(0, 0x04034b50, true);
+    header.setUint16(4, 20, true);
+    header.setUint16(12, 33, true); // ZIP date 1980-01-01
+    header.setUint32(14, crc, true);
+    header.setUint32(18, data.length, true);
+    header.setUint32(22, data.length, true);
+    header.setUint16(26, name.length, true);
+
+    const index = new DataView(new ArrayBuffer(46));
+    index.setUint32(0, 0x02014b50, true);
+    index.setUint16(4, 20, true);
+    index.setUint16(6, 20, true);
+    index.setUint16(14, 33, true);
+    index.setUint32(16, crc, true);
+    index.setUint32(20, data.length, true);
+    index.setUint32(24, data.length, true);
+    index.setUint16(28, name.length, true);
+    index.setUint32(42, offset, true);
+
+    entries.push(header.buffer, name, data);
+    directory.push(index.buffer, name);
+    offset += header.byteLength + name.length + data.length;
+    directorySize += index.byteLength + name.length;
+  }
+
+  const footer = new DataView(new ArrayBuffer(22));
+  footer.setUint32(0, 0x06054b50, true);
+  const count = Object.keys(files).length;
+  footer.setUint16(8, count, true);
+  footer.setUint16(10, count, true);
+  footer.setUint32(12, directorySize, true);
+  footer.setUint32(16, offset, true);
+  return [...entries, ...directory, footer.buffer];
 }
 
 function finish() {
@@ -713,19 +811,20 @@ function finish() {
   byId('scoreNote').textContent = result.note;
   byId('firstPair').textContent = '3 ба 6-р үе · ' + display(result.pairs[0]);
   byId('secondPair').textContent = '4 ба 7-р үе · ' + display(result.pairs[1]);
-  const csv = makeCsv(result, finishedAt);
+  const rows = resultRows(result, finishedAt);
+  const filename = 'iat-results-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.xlsx';
   byId('resultsPreview').textContent = [
     `Өөрийн үнэлэмжийн тест — ${responses['self-esteem'].length}/10`,
     `Амжилтад хүрэх хандлагын асуулга — ${responses.achievement.length}/12`,
     `IAT — ${records.length} үг, анхны зөв хариулт ${records.filter((item) => item.correct).length}`,
     '',
-    csv,
+    rows.map((row) => row.map(csvCell).join(',')).join('\n'),
   ].join('\n');
   byId('download').onclick = () => {
     const link = document.createElement('a');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(workbookBlob(rows));
     link.href = url;
-    link.download = 'iat-results-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.csv';
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
@@ -733,21 +832,20 @@ function finish() {
   };
   showScreen('results');
   if (discordEnabled && byId('consentCheckbox').checked) {
-    sendResults(makeCsv(result, finishedAt, false), finishedAt);
+    sendResults(resultRows(result, finishedAt, false), filename);
   }
 }
 
-async function sendResults(csv, finishedAt) {
+async function sendResults(rows, filename) {
   const status = byId('exportStatus');
   status.textContent = 'Хариултыг судлаачид илгээж байна…';
-  const filename = 'iat-results-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.csv';
   const body = new FormData();
   body.append('payload_json', JSON.stringify({
     content: 'IAT судалгааны шинэ үр дүн',
     allowed_mentions: { parse: [] },
     attachments: [{ id: 0, filename }],
   }));
-  body.append('files[0]', new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
+  body.append('files[0]', workbookBlob(rows), filename);
   const destination = new URL(discordWebhook);
   destination.searchParams.set('wait', 'true');
   try {
@@ -759,9 +857,9 @@ async function sendResults(csv, finishedAt) {
       redirect: 'error',
     });
     if (!response.ok) throw new Error('Discord submission failed');
-    status.textContent = 'Хариулт судлаачид илгээгдлээ. CSV файлыг мөн татаж авч болно.';
+    status.textContent = 'Хариулт судлаачид илгээгдлээ. Excel файлыг мөн татаж авч болно.';
   } catch {
-    status.textContent = 'Хариулт илгээгдсэн эсэхийг баталгаажуулж чадсангүй. CSV файлаа татаж хадгална уу.';
+    status.textContent = 'Хариулт илгээгдсэн эсэхийг баталгаажуулж чадсангүй. Excel файлаа татаж хадгална уу.';
   }
 }
 
