@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://*.workers.dev" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://discord.com" />
 <title>Судалгааны асуулга — IAT</title>
 <style>
   body { font-family:"Times New Roman",serif; background:#f7fbfd; margin:0; }
@@ -91,8 +91,7 @@
   .btn-primary { color: #fff; }
   .btn-consent:disabled { color: #333; }
 </style>
-<!-- Set this to the HTTPS URL of your deployed result Worker. -->
-<meta name="iat-discord-relay" content="https://discord.com/api/webhooks/1576624547644575764/GnUCP5ctL-oNqt_cdblwz4TNjbH7VuwQ75P5RGI3KWljd-vQ_dasB0aF7fp_MhDgpyuh" />
+<meta name="iat-discord-webhook" content="https://discord.com/api/webhooks/1576624547644575764/GnUCP5ctL-oNqt_cdblwz4TNjbH7VuwQ75P5RGI3KWljd-vQ_dasB0aF7fp_MhDgpyuh" />
 </head>
 <body>
 
@@ -108,7 +107,7 @@
     <div id="discordConsent" hidden>
       <div class="consent-agreement">
         <input type="checkbox" id="sendToDiscord">
-        <label for="sendToDiscord">Асуулгын хариулт, IAT-ийн хугацаа, оноог судалгааны Discord сувагт илгээхийг зөвшөөрч байна. Ерөнхий мэдээллийн талбарууд илгээгдэхгүй.</label>
+        <label for="sendToDiscord">Асуулгын хариулт, IAT-ийн хугацаа, оноог судлаачийн хувийн сувагт илгээхийг зөвшөөрч байна. Нас, хүйс, сургуулийн нэр зэрэг ерөнхий мэдээллийг зөвхөн төхөөрөмждөө татах CSV-д хадгалж болно.</label>
       </div>
     </div>
     <div style="text-align:center">
@@ -483,9 +482,8 @@ const study = {
   }
 };
 const byId = (id) => document.getElementById(id);
-const discordRelay = document.querySelector('meta[name="iat-discord-relay"]').content;
-const discordEnabled = /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(discordRelay)
-  && !discordRelay.includes('YOUR-WORKER');
+const discordWebhook = document.querySelector('meta[name="iat-discord-webhook"]').content;
+const discordEnabled = /^https:\/\/discord\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(discordWebhook);
 byId('sendToDiscord').disabled = !discordEnabled;
 byId('discordConsent').hidden = !discordEnabled;
 const screens = ['consentFrame', 'setup', 'self-esteem', 'intro', 'stage', 'achievement', 'results'];
@@ -691,12 +689,14 @@ function csvCell(value = '') {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-function makeCsv(result, finishedAt) {
+function makeCsv(result, finishedAt, includeParticipant = true) {
   const fields = [
     'type', 'item', 'value', 'question', 'response', 'part', 'trial', 'word', 'category',
     'expected_key', 'pressed_key', 'correct', 'first_response_ms', 'corrected_response_ms',
   ];
-  const metadata = [['started_at', startedAt], ['finished_at', finishedAt], ...Object.entries(participant)];
+  const metadata = includeParticipant
+    ? [['started_at', startedAt], ['finished_at', finishedAt], ...Object.entries(participant)]
+    : [];
   const scores = [
     ['iat_d600', result.score ?? ''], ['iat_d_3_6', result.pairs[0] ?? ''],
     ['iat_d_4_7', result.pairs[1] ?? ''], ['iat_score_note', result.note],
@@ -741,32 +741,35 @@ function finish() {
   };
   showScreen('results');
   if (discordEnabled && byId('sendToDiscord').checked) {
-    sendResults({
-      selfEsteem: responses['self-esteem'],
-      achievement: responses.achievement,
-      trials: records,
-      dScore: result.score,
-      pairScores: result.pairs,
-    });
+    sendResults(makeCsv(result, finishedAt, false), finishedAt);
   }
 }
 
-async function sendResults(results) {
+async function sendResults(csv, finishedAt) {
   const status = byId('exportStatus');
-  status.textContent = 'Discord руу үр дүнг илгээж байна…';
+  status.textContent = 'Хариултыг судлаачид илгээж байна…';
+  const filename = 'iat-results-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.csv';
+  const body = new FormData();
+  body.append('payload_json', JSON.stringify({
+    content: 'IAT судалгааны шинэ үр дүн',
+    allowed_mentions: { parse: [] },
+    attachments: [{ id: 0, filename }],
+  }));
+  body.append('files[0]', new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
+  const destination = new URL(discordWebhook);
+  destination.searchParams.set('wait', 'true');
   try {
-    const response = await fetch(new URL('/api/results', discordRelay), {
+    const response = await fetch(destination, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(results),
+      body,
       signal: AbortSignal.timeout(15000),
       credentials: 'omit',
       redirect: 'error',
     });
     if (!response.ok) throw new Error('Discord submission failed');
-    status.textContent = 'Үр дүн Discord-д илгээгдлээ. CSV файлыг мөн татаж авч болно.';
+    status.textContent = 'Хариулт судлаачид илгээгдлээ. CSV файлыг мөн татаж авч болно.';
   } catch {
-    status.textContent = 'Discord илгээлтийг баталгаажуулж чадсангүй. CSV файлаа татаж хадгална уу.';
+    status.textContent = 'Хариулт илгээгдсэн эсэхийг баталгаажуулж чадсангүй. CSV файлаа татаж хадгална уу.';
   }
 }
 
