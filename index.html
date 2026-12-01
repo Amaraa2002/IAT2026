@@ -102,7 +102,7 @@
     <div class="consent-text"><p>Сайн байна уу? Энэхүү судалгаа нь 3 үе шатаас бүрдэх ба өсвөр үеийнхний амжилтын сэдэл ба өөрийн үнэлэмжийг судлах зорилготой юм. Таны мэдээллийг зөвхөн судалгааны зорилгоор ашиглах бөгөөд ёс зүйн хүрээнд нууцлалыг чандлан хадгална. Дараах талбарыг бөглөснөөр судалгаанд өөрийн хүсэлтээр оролцож буйгаа илэрхийлнэ. Судалгаанд оролцож байгаад баярлалаа.</p></div>
     <div class="consent-agreement">
       <input type="checkbox" id="consentCheckbox">
-      <label for="consentCheckbox">Судалгаанд оролцож, хариултаа судлаачийн Discord сувагт илгээхийг зөвшөөрч байна.</label>
+      <label for="consentCheckbox">Судалгаанд оролцож, хариулт, нас, хүйс, сургуулийн төрөл болон нэрийг судлаачийн Discord сувагт илгээхийг зөвшөөрч байна.</label>
     </div>
     <div style="text-align:center">
       <button class="btn-consent" id="btnConsentNext" disabled>Үргэлжлүүлэх</button>
@@ -681,14 +681,11 @@ function csvCell(value = '') {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-function resultRows(result, finishedAt, includeParticipant = true) {
+function resultRows(result, metadata) {
   const fields = [
     'type', 'item', 'value', 'question', 'response', 'part', 'trial', 'word', 'category',
     'expected_key', 'pressed_key', 'correct', 'first_response_ms', 'corrected_response_ms',
   ];
-  const metadata = includeParticipant
-    ? [['started_at', startedAt], ['finished_at', finishedAt], ...Object.entries(participant)]
-    : [];
   const scores = [
     ['iat_d600', result.score ?? ''], ['iat_d_3_6', result.pairs[0] ?? ''],
     ['iat_d_4_7', result.pairs[1] ?? ''], ['iat_score_note', result.note],
@@ -811,7 +808,8 @@ function finish() {
   byId('scoreNote').textContent = result.note;
   byId('firstPair').textContent = '3 ба 6-р үе · ' + display(result.pairs[0]);
   byId('secondPair').textContent = '4 ба 7-р үе · ' + display(result.pairs[1]);
-  const rows = resultRows(result, finishedAt);
+  const metadata = [['started_at', startedAt], ['finished_at', finishedAt], ...Object.entries(participant)];
+  const rows = resultRows(result, metadata);
   const filename = 'iat-results-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.xlsx';
   byId('resultsPreview').textContent = [
     `Өөрийн үнэлэмжийн тест — ${responses['self-esteem'].length}/10`,
@@ -832,7 +830,11 @@ function finish() {
   };
   showScreen('results');
   if (discordEnabled && byId('consentCheckbox').checked) {
-    sendResults(resultRows(result, finishedAt, false), filename);
+    const discordFields = ['age', 'gender', 'school_type', 'school_name'];
+    const discordMetadata = metadata.filter(([item]) => discordFields.includes(item));
+    sendResults(resultRows(result, discordMetadata), filename);
+  } else if (!discordEnabled) {
+    byId('exportStatus').textContent = 'Discord холболт тохируулаагүй байна. Excel файлыг энэ төхөөрөмжид хадгалж болно.';
   }
 }
 
