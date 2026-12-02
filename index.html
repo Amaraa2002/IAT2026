@@ -91,7 +91,7 @@
   .btn-primary { color: #fff; }
   .btn-consent:disabled { color: #333; }
 </style>
-<meta name="iat-discord-webhook" content="https://discord.com/api/webhooks/1576624547644575764/GnUCP5ctL-oNqt_cdblwz4TNjbH7VuwQ75P5RGI3KWljd-vQ_dasB0aF7fp_MhDgpyuh" />
+<meta name="iat-discord-webhook" content="YOUR_DISCORD_WEBHOOK_URL" />
 </head>
 <body>
 
@@ -102,7 +102,7 @@
     <div class="consent-text"><p>Сайн байна уу? Энэхүү судалгаа нь 3 үе шатаас бүрдэх ба өсвөр үеийнхний амжилтын сэдэл ба өөрийн үнэлэмжийг судлах зорилготой юм. Таны мэдээллийг зөвхөн судалгааны зорилгоор ашиглах бөгөөд ёс зүйн хүрээнд нууцлалыг чандлан хадгална. Дараах талбарыг бөглөснөөр судалгаанд өөрийн хүсэлтээр оролцож буйгаа илэрхийлнэ. Судалгаанд оролцож байгаад баярлалаа.</p></div>
     <div class="consent-agreement">
       <input type="checkbox" id="consentCheckbox">
-      <label for="consentCheckbox">Судалгаанд оролцож, хариулт, нас, хүйс, сургуулийн төрөл болон нэрийг судлаачийн Discord сувагт илгээхийг зөвшөөрч байна.</label>
+      <label for="consentCheckbox">Судалгаанд оролцож, хариулт, нас, хүйс, сургуулийн төрөл, нэр, айлын хэд дэх хүүхэд болох мэдээллээ судлаачийн Discord сувагт илгээхийг зөвшөөрч байна.</label>
     </div>
     <div style="text-align:center">
       <button class="btn-consent" id="btnConsentNext" disabled>Үргэлжлүүлэх</button>
@@ -830,7 +830,7 @@ function finish() {
   };
   showScreen('results');
   if (discordEnabled && byId('consentCheckbox').checked) {
-    const discordFields = ['age', 'gender', 'school_type', 'school_name'];
+    const discordFields = ['age', 'gender', 'school_type', 'school_name', 'birth_order'];
     const discordMetadata = metadata.filter(([item]) => discordFields.includes(item));
     sendResults(resultRows(result, discordMetadata), filename);
   } else if (!discordEnabled) {
