@@ -810,7 +810,7 @@ function finish() {
   byId('secondPair').textContent = '4 ба 7-р үе · ' + display(result.pairs[1]);
   const metadata = [['started_at', startedAt], ['finished_at', finishedAt], ...Object.entries(participant)];
   const rows = resultRows(result, metadata);
-  const filename = 'iat-results-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.xlsx';
+  const filename = 'iat-results-v3-' + finishedAt.slice(0, 19).replaceAll(':', '-') + '.xlsx';
   byId('resultsPreview').textContent = [
     `Өөрийн үнэлэмжийн тест — ${responses['self-esteem'].length}/10`,
     `Амжилтад хүрэх хандлагын асуулга — ${responses.achievement.length}/12`,
